@@ -3,7 +3,7 @@ import {
 	type ExtensionAPI,
 	type ExtensionUIContext,
 } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, type TUI } from "@earendil-works/pi-tui";
 
 const CARET_CURSOR_SHAPE = "\x1b[6 q";
 const DEFAULT_CURSOR_SHAPE = "\x1b[0 q";
@@ -11,6 +11,7 @@ const SOFT_CURSOR_PATTERN = /^\x1b\[[0-9;]*7m([\s\S]?)\x1b\[[0-9;]*(?:0|27)m/u;
 const patchedEditors = new WeakSet<EditorComponent>();
 const patchedFactories = new WeakSet<EditorFactory>();
 const patchedUis = new WeakSet<CaretEditorUI>();
+const previousHardwareCursorStates = new Map<TUI, boolean>();
 
 type EditorFactory = NonNullable<ReturnType<ExtensionUIContext["getEditorComponent"]>>;
 type EditorComponent = ReturnType<EditorFactory>;
@@ -29,6 +30,20 @@ function enableCaretCursor(): void {
 
 function restoreDefaultCursor(): void {
 	writeTerminalControl(DEFAULT_CURSOR_SHAPE);
+}
+
+function enableHardwareCursor(tui: TUI): void {
+	if (!previousHardwareCursorStates.has(tui)) {
+		previousHardwareCursorStates.set(tui, tui.getShowHardwareCursor());
+	}
+	tui.setShowHardwareCursor(true);
+}
+
+function restoreHardwareCursors(): void {
+	for (const [tui, previousState] of previousHardwareCursorStates) {
+		tui.setShowHardwareCursor(previousState);
+	}
+	previousHardwareCursorStates.clear();
 }
 
 function replacementForCursorChar(cursorChar: string, trailingText: string): string {
@@ -69,7 +84,9 @@ function wrapEditorFactory(factory: EditorFactory, getCaretEnabled: () => boolea
 	}
 
 	const wrappedFactory: EditorFactory = (tui, theme, keybindings) => {
-		tui.setShowHardwareCursor(getCaretEnabled());
+		if (getCaretEnabled()) {
+			enableHardwareCursor(tui);
+		}
 		return patchEditorRender(factory(tui, theme, keybindings), getCaretEnabled);
 	};
 	patchedFactories.add(wrappedFactory);
@@ -126,6 +143,7 @@ export default function piCaret(pi: ExtensionAPI): void {
 
 	pi.on("session_shutdown", () => {
 		caretEnabled = false;
+		restoreHardwareCursors();
 		restoreDefaultCursor();
 	});
 }
