@@ -1,0 +1,131 @@
+import {
+	CustomEditor,
+	type ExtensionAPI,
+	type ExtensionUIContext,
+} from "@earendil-works/pi-coding-agent";
+import { CURSOR_MARKER } from "@earendil-works/pi-tui";
+
+const CARET_CURSOR_SHAPE = "\x1b[6 q";
+const DEFAULT_CURSOR_SHAPE = "\x1b[0 q";
+const SOFT_CURSOR_PATTERN = /^\x1b\[[0-9;]*7m([\s\S]?)\x1b\[[0-9;]*(?:0|27)m/u;
+const patchedEditors = new WeakSet<EditorComponent>();
+const patchedFactories = new WeakSet<EditorFactory>();
+const patchedUis = new WeakSet<CaretEditorUI>();
+
+type EditorFactory = NonNullable<ReturnType<ExtensionUIContext["getEditorComponent"]>>;
+type EditorComponent = ReturnType<EditorFactory>;
+type CaretEditorUI = Pick<ExtensionUIContext, "getEditorComponent" | "setEditorComponent">;
+
+function writeTerminalControl(sequence: string): void {
+	if (!process.stdout.isTTY) {
+		return;
+	}
+	process.stdout.write(sequence);
+}
+
+function enableCaretCursor(): void {
+	writeTerminalControl(CARET_CURSOR_SHAPE);
+}
+
+function restoreDefaultCursor(): void {
+	writeTerminalControl(DEFAULT_CURSOR_SHAPE);
+}
+
+function replacementForCursorChar(cursorChar: string, trailingText: string): string {
+	if (cursorChar === " " && /^\s*$/u.test(trailingText)) {
+		return "";
+	}
+	return cursorChar;
+}
+
+function defaultEditorFactory(): EditorFactory {
+	return (tui, theme, keybindings) => new CustomEditor(tui, theme, keybindings);
+}
+
+function patchEditorRender<T extends EditorComponent>(
+	editor: T,
+	getCaretEnabled: () => boolean,
+): T {
+	if (patchedEditors.has(editor)) {
+		return editor;
+	}
+
+	const originalRender = editor.render.bind(editor);
+	const render: EditorComponent["render"] = (width) => {
+		if (!getCaretEnabled()) {
+			return originalRender(width);
+		}
+		enableCaretCursor();
+		return originalRender(width).map(stripSoftCursorAtMarker);
+	};
+	editor.render = render;
+	patchedEditors.add(editor);
+	return editor;
+}
+
+function wrapEditorFactory(factory: EditorFactory, getCaretEnabled: () => boolean): EditorFactory {
+	if (patchedFactories.has(factory)) {
+		return factory;
+	}
+
+	const wrappedFactory: EditorFactory = (tui, theme, keybindings) => {
+		tui.setShowHardwareCursor(getCaretEnabled());
+		return patchEditorRender(factory(tui, theme, keybindings), getCaretEnabled);
+	};
+	patchedFactories.add(wrappedFactory);
+	return wrappedFactory;
+}
+
+function installCaretEditor(ui: CaretEditorUI, getCaretEnabled: () => boolean): void {
+	if (!patchedUis.has(ui)) {
+		const originalSetEditorComponent = ui.setEditorComponent.bind(ui);
+		ui.setEditorComponent = (factory) => {
+			originalSetEditorComponent(factory ? wrapEditorFactory(factory, getCaretEnabled) : undefined);
+		};
+		patchedUis.add(ui);
+	}
+
+	const currentFactory = ui.getEditorComponent();
+	ui.setEditorComponent(
+		wrapEditorFactory(currentFactory ?? defaultEditorFactory(), getCaretEnabled),
+	);
+}
+
+export function stripSoftCursorAtMarker(line: string): string {
+	const markerIndex = line.indexOf(CURSOR_MARKER);
+	if (markerIndex === -1) {
+		return line;
+	}
+
+	const markerEnd = markerIndex + CURSOR_MARKER.length;
+	const afterMarker = line.slice(markerEnd);
+	const match = afterMarker.match(SOFT_CURSOR_PATTERN);
+	if (!match) {
+		return line;
+	}
+
+	const cursorChar = match[1] ?? "";
+	const trailingText = afterMarker.slice(match[0].length);
+	const replacement = replacementForCursorChar(cursorChar, trailingText);
+	return line.slice(0, markerEnd) + replacement + trailingText;
+}
+
+export default function piCaret(pi: ExtensionAPI): void {
+	let caretEnabled = false;
+	const getCaretEnabled = () => caretEnabled;
+
+	pi.on("session_start", (_event, ctx) => {
+		if (!ctx.hasUI) {
+			return;
+		}
+
+		caretEnabled = true;
+		enableCaretCursor();
+		installCaretEditor(ctx.ui, getCaretEnabled);
+	});
+
+	pi.on("session_shutdown", () => {
+		caretEnabled = false;
+		restoreDefaultCursor();
+	});
+}

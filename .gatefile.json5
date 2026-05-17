@@ -1,5 +1,8 @@
 {
 	$use: "./node_modules/.bin",
+	$hooks: {
+		after: "@commit",
+	},
 
 	format: {
 		name: "Check TypeScript formatting",
