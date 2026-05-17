@@ -1,0 +1,60 @@
+{
+	"name": "pi-caret",
+	"version": "0.1.0",
+	"type": "module",
+	"description": "Pi extension package that replaces Pi's reverse-video soft cursor with a terminal caret cursor.",
+	"files": [
+		"src",
+		"README.md",
+		"LICENSE"
+	],
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"cursor",
+		"caret",
+		"tui"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/pyronaur/pi-caret.git"
+	},
+	"homepage": "https://github.com/pyronaur/pi-caret#readme",
+	"bugs": {
+		"url": "https://github.com/pyronaur/pi-caret/issues"
+	},
+	"pi": {
+		"extensions": [
+			"./src/index.ts"
+		]
+	},
+	"scripts": {
+		"test": "tsx --test test/**/*.test.mjs",
+		"typecheck": "tsc --noEmit",
+		"lint": "oxlint --type-aware --tsconfig tsconfig.json .",
+		"format": "dprint fmt",
+		"format:check": "dprint check .",
+		"dupes": "jscpd --config .jscpd.json .",
+		"unused": "knip"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-coding-agent": "^0.74.0",
+		"@earendil-works/pi-tui": "^0.74.0",
+		"@oxlint/plugins": "latest",
+		"@types/node": "latest",
+		"dprint": "latest",
+		"jscpd": "latest",
+		"knip": "latest",
+		"oxlint": "latest",
+		"oxlint-plugin-complexity": "^2.1.1",
+		"oxlint-plugin-inhuman": "latest",
+		"oxlint-tsgolint": "latest",
+		"tsx": "latest",
+		"typescript": "latest"
+	}
+}
