@@ -13,5 +13,6 @@ pi install npm:pi-caret
 ## Behavior
 
 - Uses a terminal caret cursor in Pi's main editor.
+- Keeps the caret visible while autocomplete is open by inferring the marker from Pi's soft cursor inside the editor box.
 - Preserves existing editor wrappers by wrapping the active editor factory.
-- Leaves Pi's soft cursor intact when autocomplete is active and Pi suppresses the hardware cursor marker.
+- Leaves autocomplete dropdown rows unchanged.
