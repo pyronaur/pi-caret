@@ -2,10 +2,24 @@ import { CURSOR_MARKER } from "@earendil-works/pi-tui";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+	default as piCaret,
 	injectMarkerAtSoftCursor,
 	renderCaretCursor,
 	stripSoftCursorAtMarker,
 } from "../src/index.ts";
+
+function createFakeTui() {
+	let showHardwareCursor = false;
+	return {
+		terminal: { rows: 40 },
+		getShowHardwareCursor() {
+			return showHardwareCursor;
+		},
+		setShowHardwareCursor(value) {
+			showHardwareCursor = value;
+		},
+	};
+}
 
 void describe("pi-caret", () => {
 	void test("strips Pi's reverse-video cursor after the hardware cursor marker", () => {
@@ -46,5 +60,39 @@ void describe("pi-caret", () => {
 			"────",
 			"\u001b[7m→ $code-ts\u001b[0m",
 		]);
+	});
+
+	void test("reasserts hardware cursor visibility from render after reload resets settings", () => {
+		let sessionStart;
+		let editorFactory;
+		const fakePi = {
+			on(event, handler) {
+				if (event !== "session_start") {
+					return;
+				}
+				sessionStart = handler;
+			},
+		};
+		const fakeTui = createFakeTui();
+		const baseFactory = () => ({
+			render: () => [`hello ${CURSOR_MARKER}\u001b[7mw\u001b[0morld`],
+		});
+		const fakeUi = {
+			getEditorComponent() {
+				return baseFactory;
+			},
+			setEditorComponent(factory) {
+				editorFactory = factory;
+			},
+		};
+
+		piCaret(fakePi);
+		sessionStart({ type: "session_start", reason: "reload" }, { hasUI: true, ui: fakeUi });
+		const editor = editorFactory(fakeTui, {}, {});
+		fakeTui.setShowHardwareCursor(false);
+
+		editor.render(80);
+
+		assert.equal(fakeTui.getShowHardwareCursor(), true);
 	});
 });

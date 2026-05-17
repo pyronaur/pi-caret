@@ -88,6 +88,7 @@ function defaultEditorFactory(): EditorFactory {
 
 function patchEditorRender<T extends EditorComponent>(
 	editor: T,
+	tui: TUI,
 	getCaretEnabled: () => boolean,
 ): T {
 	if (patchedEditors.has(editor)) {
@@ -99,6 +100,7 @@ function patchEditorRender<T extends EditorComponent>(
 		if (!getCaretEnabled()) {
 			return originalRender(width);
 		}
+		enableHardwareCursor(tui);
 		enableCaretCursor();
 		return renderCaretCursor(originalRender(width));
 	};
@@ -116,7 +118,7 @@ function wrapEditorFactory(factory: EditorFactory, getCaretEnabled: () => boolea
 		if (getCaretEnabled()) {
 			enableHardwareCursor(tui);
 		}
-		return patchEditorRender(factory(tui, theme, keybindings), getCaretEnabled);
+		return patchEditorRender(factory(tui, theme, keybindings), tui, getCaretEnabled);
 	};
 	patchedFactories.add(wrappedFactory);
 	return wrappedFactory;
